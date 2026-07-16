@@ -1,16 +1,28 @@
-import faiss
 import json
-from sentence_transformers import SentenceTransformer
+import os
+import pickle
+
+import faiss
+
+from build_index import build_index
+
 
 class RAGEngine:
     def __init__(self):
-        self.model = SentenceTransformer("all-MiniLM-L6-v2")
+        self._ensure_assets()
+        with open("docs.json", "r", encoding="utf-8") as handle:
+            self.docs = json.load(handle)
+        with open("vectorizer.pkl", "rb") as handle:
+            self.vectorizer = pickle.load(handle)
         self.index = faiss.read_index("rag.index")
-        self.docs = json.load(open("docs.json", "r", encoding="utf-8"))
+
+    def _ensure_assets(self):
+        if not os.path.exists("rag.index") or not os.path.exists("docs.json") or not os.path.exists("vectorizer.pkl"):
+            build_index()
 
     def retrieve(self, query, k=3):
-        emb = self.model.encode([query])
-        D, I = self.index.search(emb, k)
+        emb = self.vectorizer.transform([query]).toarray().astype("float32")
+        _, I = self.index.search(emb, k)
         return [self.docs[idx] for idx in I[0]]
 
     def generate_plan(self, date, hours, subject):
